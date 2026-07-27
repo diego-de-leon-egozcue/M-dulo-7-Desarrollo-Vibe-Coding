@@ -4,6 +4,9 @@
 # Archivos generados en sesión (PDFs temporales)
 tmp/
 
+# Base de datos local (se genera automáticamente al arrancar)
+fitjob.db
+
 # Python
 __pycache__/
 *.pyc

@@ -22,6 +22,7 @@ load_dotenv()
 from agents.analizador import run_analizador
 from agents.optimizador_cv import run_optimizador_cv
 from agents.redactor import run_redactor
+from services.database import init_db, save_analysis, get_session_analyses
 from services.email_service import enviar_documentos
 from services.pdf_extractor import extraer_texto_cv, EXTENSIONES_PERMITIDAS
 from services.session_store import SessionStore
@@ -35,6 +36,7 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 app.mount("/pages",  StaticFiles(directory=BASE_DIR / "pages"),  name="pages")
 
 store = SessionStore()
+init_db()
 
 
 # ── Utilidad: sesión ──────────────────────────────────────────────────────────
@@ -300,6 +302,18 @@ async def _procesar(session_id: str):
     store.set(session_id, "history", history)
     store.set(session_id, f"results_{job_id}", results)
 
+    save_analysis(
+        job_id=job_id,
+        session_id=session_id,
+        offer_title=results.get("offer_title", "Sin título"),
+        offer_company=results.get("offer_company", ""),
+        score=results["score"],
+        carta=results.get("carta", ""),
+        carta_corta=results.get("carta_corta", ""),
+        puntos_fuertes=results.get("puntos_fuertes", []),
+        gaps=results.get("gaps", []),
+    )
+
     yield sse("process_complete", {"job_id": job_id})
 
 
@@ -433,16 +447,16 @@ async def enviar_email(
 @app.get("/api/history")
 async def get_history(fitjob_session: str | None = Cookie(default=None)):
     session_id = get_session_id(fitjob_session)
-    history = store.get(session_id).get("history", [])
-    # Devolver versión resumida (sin el blob completo de resultados)
+    # Carga el historial desde SQLite (persiste entre sesiones y reinicios)
+    rows = get_session_analyses(session_id)
     summary = [
         {
-            "job_id":        e["job_id"],
-            "offer_title":   e["offer_title"],
-            "offer_company": e["offer_company"],
-            "score":         e["score"],
-            "timestamp":     e["timestamp"],
+            "job_id":        r["job_id"],
+            "offer_title":   r["offer_title"],
+            "offer_company": r["offer_company"],
+            "score":         r["score"],
+            "timestamp":     r["timestamp"],
         }
-        for e in history
+        for r in rows
     ]
     return summary
